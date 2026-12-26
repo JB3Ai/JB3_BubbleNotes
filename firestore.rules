@@ -1,0 +1,351 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    function isValidTagList(data) {
+      return !('tags' in data)
+        || (
+          data.tags is list
+          && data.tags.size() <= 12
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 22))
+        );
+    }
+
+    function isValidVideoAttachment(data) {
+      return !('videoAttachment' in data)
+        || (
+          data.videoAttachment is map
+          && data.videoAttachment.keys().hasAll(['url', 'aspectRatio', 'prompt', 'createdAt'])
+          && data.videoAttachment.keys().hasOnly(['url', 'aspectRatio', 'prompt', 'createdAt', 'interactionId'])
+          && data.videoAttachment.url is string
+          && data.videoAttachment.url.size() <= 1024
+          && data.videoAttachment.aspectRatio in ['16:9', '9:16']
+          && data.videoAttachment.prompt is string
+          && data.videoAttachment.prompt.size() <= 2000
+          && data.videoAttachment.createdAt is number
+          && isOptionalString(data.videoAttachment, 'interactionId', 200)
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (mirroring firebase-blueprint.json verbatim)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'onboardingCompleted',
+          'driveFolderId',
+          'driveBackupFileId',
+          'lastDriveBackupAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && isOptionalString(data, 'photoURL', 1024)
+        && data.onboardingCompleted is bool
+        && isOptionalString(data, 'driveFolderId', 128)
+        && isOptionalString(data, 'driveBackupFileId', 128)
+        && isOptionalNumber(data, 'lastDriveBackupAtMs')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'mergeSameCategoryOnly',
+          'driftSpeed',
+          'thermalPulse',
+          'materialStyle',
+          'theme',
+          'showWorkflowHints',
+          'solidLabelPill',
+          'categoryOverrides',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'mergeSameCategoryOnly',
+          'driftSpeed',
+          'thermalPulse',
+          'materialStyle',
+          'theme',
+          'showWorkflowHints',
+          'solidLabelPill',
+          'categoryOverrides',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.mergeSameCategoryOnly is bool
+        && data.driftSpeed in ['ultra-slow', 'calm', 'gentle']
+        && data.thermalPulse is bool
+        && data.materialStyle in ['iridescent-metal', 'molten-wax', 'frosted-glass', 'bioluminescent']
+        && data.theme in ['obsidian', 'midnight']
+        && data.showWorkflowHints is bool
+        && data.solidLabelPill is bool
+        && data.categoryOverrides is map
+        && data.categoryOverrides.keys().hasOnly(['bills', 'income', 'family', 'work', 'ideas', 'personal', 'general'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBubbleNote(data, userId, noteId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'category',
+          'importance',
+          'createdAtMs',
+          'isToday',
+          'completed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'fullNote',
+          'category',
+          'tags',
+          'color',
+          'importance',
+          'createdAtMs',
+          'saturationRestoredAtMs',
+          'deadline',
+          'isToday',
+          'completed',
+          'completedAtMs',
+          'videoAttachment',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == noteId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && isOptionalString(data, 'fullNote', 10000)
+        && data.category in ['bills', 'income', 'family', 'work', 'ideas', 'personal', 'general']
+        && isValidTagList(data)
+        && (!('color' in data) || data.color in ['cyan', 'violet', 'rose', 'emerald', 'blue', 'amber', 'magenta', 'pearl'])
+        && data.importance is int
+        && data.importance >= 1
+        && data.importance <= 5
+        && data.createdAtMs is number
+        && isOptionalNumber(data, 'saturationRestoredAtMs')
+        && (!('deadline' in data) || (data.deadline is string && data.deadline.size() == 10 && data.deadline.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && data.isToday is bool
+        && data.completed is bool
+        && isOptionalNumber(data, 'completedAtMs')
+        && isValidVideoAttachment(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — PII-isolated private profile (no list allowed)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Profile & Onboarding update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'photoURL',
+            'onboardingCompleted',
+            'updatedAt'
+          ])
+          // Action: Google Drive Vault linkage update
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'driveFolderId',
+            'driveBackupFileId',
+            'lastDriveBackupAtMs',
+            'updatedAt'
+          ])
+          // Action: Combined onboarding + Drive vault finish
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'photoURL',
+            'onboardingCompleted',
+            'driveFolderId',
+            'driveBackupFileId',
+            'lastDriveBackupAtMs',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // /users/{userId}/config/{configId} — Private tank settings ('app')
+      // -----------------------------------------------------------------------
+      match /config/{configId} {
+        allow get: if isValidId(userId) && isValidId(configId) && configId == 'app' && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && configId == 'app'
+          && isValidUserConfig(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && configId == 'app'
+          && isValidUserConfig(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mergeSameCategoryOnly',
+            'driftSpeed',
+            'thermalPulse',
+            'materialStyle',
+            'theme',
+            'showWorkflowHints',
+            'solidLabelPill',
+            'categoryOverrides',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // /users/{userId}/notes/{noteId} — Private bubble notes subcollection
+      // -----------------------------------------------------------------------
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidBubbleNote(incoming(), userId, noteId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidBubbleNote(incoming(), userId, noteId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit note content, metadata, tags, deadline, or video
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'fullNote',
+              'category',
+              'tags',
+              'color',
+              'importance',
+              'saturationRestoredAtMs',
+              'deadline',
+              'isToday',
+              'completed',
+              'completedAtMs',
+              'videoAttachment',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

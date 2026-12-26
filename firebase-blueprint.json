@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account profile, onboarding state, and Google Drive vault linkage. Isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "PII: owner-only read access"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "driveFolderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "driveBackupFileId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastDriveBackupAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "UserConfig": {
+      "title": "User Tank Configuration",
+      "description": "Private per-user tank appearance, physics drift speed, merge policy, and category overrides.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mergeSameCategoryOnly": {
+          "type": "boolean"
+        },
+        "driftSpeed": {
+          "type": "string",
+          "enum": ["ultra-slow", "calm", "gentle"]
+        },
+        "thermalPulse": {
+          "type": "boolean"
+        },
+        "materialStyle": {
+          "type": "string",
+          "enum": ["iridescent-metal", "molten-wax", "frosted-glass", "bioluminescent"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["obsidian", "midnight"]
+        },
+        "showWorkflowHints": {
+          "type": "boolean"
+        },
+        "solidLabelPill": {
+          "type": "boolean"
+        },
+        "categoryOverrides": {
+          "type": "object",
+          "description": "Optional per-category custom name/description/color map"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "mergeSameCategoryOnly",
+        "driftSpeed",
+        "thermalPulse",
+        "materialStyle",
+        "theme",
+        "showWorkflowHints",
+        "solidLabelPill",
+        "categoryOverrides",
+        "updatedAt"
+      ]
+    },
+    "BubbleNote": {
+      "title": "Bubble Note",
+      "description": "A single floating visual note or task belonging strictly to one user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fullNote": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bills", "income", "family", "work", "ideas", "personal", "general"]
+        },
+        "tags": {
+          "type": "array",
+          "description": "Bounded up to 12 normalized lowercase tags"
+        },
+        "color": {
+          "type": "string",
+          "enum": ["cyan", "violet", "rose", "emerald", "blue", "amber", "magenta", "pearl"]
+        },
+        "importance": {
+          "type": "number",
+          "enum": [1, 2, 3, 4, 5]
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "saturationRestoredAtMs": {
+          "type": "number"
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "isToday": {
+          "type": "boolean"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "completedAtMs": {
+          "type": "number"
+        },
+        "videoAttachment": {
+          "type": "object",
+          "description": "Optional metadata referencing a persisted video clip"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "category",
+        "importance",
+        "createdAtMs",
+        "isToday",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile containing email (PII), onboarding status, and Drive vault IDs."
+    },
+    "/users/{userId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/UserConfig" },
+      "description": "Per-user tank settings document (configId == 'app')."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/BubbleNote" },
+      "description": "Per-user bubble notes subcollection."
+    }
+  }
+}
